@@ -1,4 +1,83 @@
-
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AFZAAL Market Desk — Paper Trading</title>
+<style>
+:root{--bg:#09111e;--panel:#141f30;--panel2:#1a2940;--text:#edf4ff;--muted:#9aacc5;--line:#2a3b55;--green:#31d49a;--red:#ff6978;--gold:#f4c65b;--blue:#79b8ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,sans-serif;padding:15px}.wrap{max-width:1150px;margin:auto}
+header{padding:4px 0 10px}h1{font-size:26px;color:#5ce0ae;margin:0 0 6px}header p{color:var(--muted);margin:0}
+.notice{background:#302716;border:1px solid #806321;color:#ffe7a6;padding:12px;border-radius:12px;font-size:13px;line-height:1.5;margin:12px 0}
+.section-title{font-size:19px;margin:20px 0 10px}.stats,.market-grid,.bot-grid{display:grid;gap:10px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+.market-grid{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}.bot-grid{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}.stat small,.muted{color:var(--muted)}.stat small{display:block;font-size:12px;margin-bottom:7px}.stat strong{font-size:22px}
+.asset{font-weight:bold;font-size:15px}.price{font-size:21px;font-weight:bold;margin:9px 0 5px}.sub{font-size:12px;color:var(--muted)}.green{color:var(--green)}.red{color:var(--red)}.gold{color:var(--gold)}
+.controls{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0}button{border:0;border-radius:10px;padding:12px 15px;font-weight:bold;font-size:14px;cursor:pointer}.go{background:#16885e;color:white}.halt{background:#913743;color:white}.reset{background:#34445d;color:white}
+.row{display:flex;justify-content:space-between;gap:8px;margin:8px 0;font-size:13px}.status{font-weight:bold;color:var(--gold)}
+.bot h3{margin:0 0 9px}.signal{font-weight:bold}
+.panel{margin-top:14px;overflow:hidden}.panel h2{font-size:18px;margin:0 0 12px}.scroll{overflow-x:auto}table{width:100%;min-width:570px;border-collapse:collapse;font-size:12px}td,th{padding:10px 8px;text-align:left;border-bottom:1px solid var(--line)}th{color:var(--muted)}
+.smallnote{font-size:12px;line-height:1.5;color:var(--muted);margin:16px 2px}
+@media(min-width:720px){body{padding:24px}.stats{grid-template-columns:repeat(4,1fr)}}
+</style></head>
+<body><main class="wrap">
+<header><h1>AFZAAL MARKET DESK</h1><p>11 Crypto paper bots · Public market data · Virtual account</p></header>
+<div class="notice"><b>DEMO / PAPER TRADING ONLY.</b> Crypto prices are read from Binance public market data. No exchange account, API key, deposits, or real orders are used. The $500 is virtual. Gold and crude-oil cards are shown as not connected until a reliable market-data source is configured; this page will not invent commodity prices.</div>
+<h2 class="section-title">Account overview</h2>
+<section class="stats">
+<div class="box stat"><small>Virtual cash</small><strong id="cash">$500.00</strong></div>
+<div class="box stat"><small>Open positions</small><strong id="opens">0</strong></div>
+<div class="box stat"><small>Closed paper trades</small><strong id="closed">0</strong></div>
+<div class="box stat"><small>Realized paper P/L</small><strong id="pnl">$0.00</strong></div>
+</section>
+<h2 class="section-title">Market watch</h2>
+<div class="market-grid" id="market"></div>
+<div class="row" style="margin-top:12px"><span class="muted">Crypto feed</span><b id="feed" class="gold">Connecting…</b></div>
+<div class="row"><span class="muted">Last update</span><span id="updated">—</span></div>
+<h2 class="section-title">Paper trading controls</h2>
+<div class="controls"><button class="go" id="start">START ALL DEMO BOTS</button><button class="halt" id="stop">STOP ALL</button><button class="reset" id="reset">RESET DEMO</button></div>
+<div class="row"><span class="muted">System</span><b id="system" class="status">STOPPED</b></div>
+<div class="bot-grid" id="bots"></div>
+<section class="box panel"><h2>Paper trade history</h2><div class="scroll"><table><thead><tr><th>Time</th><th>Bot</th><th>Action</th><th>Entry</th><th>Exit</th><th>Paper P/L</th></tr></thead><tbody id="history"><tr><td colspan="6" class="muted">No paper trades yet.</td></tr></tbody></table></div></section>
+<p class="smallnote">Crypto source: Binance public spot ticker endpoint (read-only), attempted every 5 seconds. Network restrictions or service limits can interrupt updates. Demo logic is a simple educational simulation, not a validated strategy. Gold (XAU) and crude oil (WTI/Brent) require a separate commodity feed and are deliberately labelled unavailable rather than displaying made-up values. No financial recommendation is made.</p>
+</main>
+<script>
+const defs=[["BTC","BTCUSDT"],["ETH","ETHUSDT"],["SOL","SOLUSDT"],["BNB","BNBUSDT"],["XRP","XRPUSDT"],["ADA","ADAUSDT"],["DOGE","DOGEUSDT"],["LINK","LINKUSDT"],["AVAX","AVAXUSDT"],["DOT","DOTUSDT"],["LTC","LTCUSDT"]];
+let bots=defs.map(([coin,symbol])=>({coin,symbol,price:null,prev:null,position:null,last:"WAIT",trades:0}));
+let cash=500,closed=0,pnl=0,running=false,priceTimer=null,history=[];
+const el=id=>document.getElementById(id),fmt=n=>n==null?"—":n<1?n.toFixed(5):n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}),usd=n=>"$"+n.toFixed(2);
+function marketCards(){el("market").innerHTML=`
+<div class="box"><div class="asset">BTC / USDT</div><div class="price" id="mBTC">—</div><div class="sub">Binance Spot · live feed</div></div>
+<div class="box"><div class="asset">ETH / USDT</div><div class="price" id="mETH">—</div><div class="sub">Binance Spot · live feed</div></div>
+<div class="box"><div class="asset">SOL / USDT</div><div class="price" id="mSOL">—</div><div class="sub">Binance Spot · live feed</div></div>
+<div class="box"><div class="asset">GOLD / XAU</div><div class="price gold">Not connected</div><div class="sub">Commodity data source needed</div></div>
+<div class="box"><div class="asset">CRUDE OIL / WTI</div><div class="price gold">Not connected</div><div class="sub">Commodity data source needed</div></div>
+<div class="box"><div class="asset">BRENT OIL</div><div class="price gold">Not connected</div><div class="sub">Commodity data source needed</div></div>`}
+function render(){
+ el("cash").textContent=usd(cash);el("opens").textContent=bots.filter(b=>b.position).length;el("closed").textContent=closed;
+ el("pnl").textContent=usd(pnl);el("pnl").className=pnl>=0?"green":"red";el("system").textContent=running?"RUNNING — PAPER ONLY":"STOPPED";
+ el("bots").innerHTML=bots.map(b=>`<article class="box bot"><h3>${b.coin} Bot</h3><div class="row"><span class="muted">Live price</span><b>${b.price===null?"—":"$"+fmt(b.price)}</b></div><div class="row"><span class="muted">Bot status</span><b class="status">${running?"ACTIVE":"STOPPED"}</b></div><div class="row"><span class="muted">Position</span><b>${b.position?"VIRTUAL BUY":"NONE"}</b></div><div class="row"><span class="muted">Last signal</span><b class="signal">${b.last}</b></div><div class="row"><span class="muted">Closed trades</span><b>${b.trades}</b></div></article>`).join("");
+ el("history").innerHTML=history.length?history.slice(0,40).map(t=>`<tr><td>${t.time}</td><td>${t.coin}</td><td>${t.action}</td><td>$${fmt(t.entry)}</td><td>${t.exit===null?"—":"$"+fmt(t.exit)}</td><td class="${t.pnl>=0?"green":"red"}">${t.pnl===null?"OPEN":usd(t.pnl)}</td></tr>`).join(""):'<tr><td colspan="6" class="muted">No paper trades yet.</td></tr>';
+ ["BTC","ETH","SOL"].forEach(c=>{let b=bots.find(x=>x.coin===c);el("m"+c).textContent=b&&b.price!==null?"$"+fmt(b.price):"—";});
+}
+async function refresh(){
+ try{let r=await fetch("https://data-api.binance.vision/api/v3/ticker/price",{cache:"no-store"});if(!r.ok)throw Error("HTTP "+r.status);let rows=await r.json(),map=new Map(rows.map(x=>[x.symbol,Number(x.price)])),count=0;
+ bots.forEach(b=>{let p=map.get(b.symbol);if(Number.isFinite(p)){b.prev=b.price;b.price=p;count++;}});
+ el("feed").textContent=count===11?"CONNECTED — "+count+"/11":`PARTIAL — ${count}/11`;el("feed").className=count===11?"green":"gold";el("updated").textContent=new Date().toLocaleTimeString();render();
+ }catch(e){el("feed").textContent="ERROR — "+e.message;el("feed").className="red";}
+}
+function log(b,action,entry,exit,tradePnl){history.unshift({time:new Date().toLocaleTimeString(),coin:b.coin,action,entry,exit,pnl:tradePnl});}
+function simulate(){
+ bots.forEach(b=>{if(b.price===null||b.prev===null||!b.prev)return;let change=(b.price-b.prev)/b.prev;
+ if(!b.position&&change>0.0015&&cash>=10){b.position={entry:b.price,stake:10};cash-=10;b.last="PAPER BUY";log(b,"VIRTUAL BUY",b.price,null,null);}
+ else if(b.position&&(change< -0.0025||change>0.003)){let pos=b.position,value=pos.stake*b.price/pos.entry,profit=value-pos.stake;cash+=value;pnl+=profit;closed++;b.trades++;b.position=null;b.last=profit>=0?"PAPER CLOSE +":"PAPER CLOSE −";log(b,"VIRTUAL CLOSE",pos.entry,b.price,profit);}
+ else if(!b.position)b.last="WAIT";});
+ render();
+}
+function start(){if(running)return;running=true;refresh();priceTimer=setInterval(async()=>{await refresh();simulate();},5000);render();}
+function stop(){running=false;clearInterval(priceTimer);priceTimer=null;render();}
+function reset(){stop();cash=500;closed=0;pnl=0;history=[];bots=defs.map(([coin,symbol])=>({coin,symbol,price:null,prev:null,position:null,last:"WAIT",trades:0}));render();refresh();}
+el("start").onclick=start;el("stop").onclick=stop;el("reset").onclick=reset;marketCards();render();refresh();setInterval(()=>{if(!running)refresh()},15000);
+</script></body></html>
 <!DOCTYPE html>
 <html>
 <head>
