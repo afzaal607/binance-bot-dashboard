@@ -1,0 +1,47 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Afzaal 11 Bots</title>
+<style>
+body{background:#101827;color:white;font-family:Arial;padding:15px}
+h1{color:#39d98a}
+.card{background:#1e293b;padding:15px;margin:12px 0;border-radius:12px}
+button{background:#16a36a;color:white;border:0;padding:10px 20px;border-radius:8px}
+.status{color:#facc15}
+</style>
+</head>
+<body>
+<h1>AFZAAL BOT SYSTEM</h1>
+<h3>11 Trading Bots Dashboard</h3>
+<p>DEMO MODE ONLY</p>
+<h2>Demo Balance: $500</h2>
+<div id="bots"></div>
+<script>
+const names=[
+"BTC Bot","ETH Bot","SOL Bot",
+"BNB Bot","XRP Bot","ADA Bot",
+"DOGE Bot","LINK Bot","AVAX Bot",
+"DOT Bot","LTC Bot"
+];
+const area=document.getElementById("bots");
+names.forEach((name,i)=>{
+let card=document.createElement("div");
+card.className="card";
+card.innerHTML=`
+<h3>${name}</h3>
+<p class="status" id="s${i}">STOPPED</p>
+<button id="b${i}">START DEMO</button>`;
+area.appendChild(card);
+document.getElementById("b"+i).onclick=()=>{
+let s=document.getElementById("s"+i);
+let b=document.getElementById("b"+i);
+let active=s.innerText==="STOPPED";
+s.innerText=active?"DEMO RUNNING":"STOPPED";
+b.innerText=active?"STOP DEMO":"START DEMO";
+};
+});
+</script>
+</body>
+</html>
